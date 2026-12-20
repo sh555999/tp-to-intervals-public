@@ -1,0 +1,46 @@
+name: Sync TrainingPeaks to intervals.icu
+
+on:
+  schedule:
+    # Every 3 hours (times are UTC). Change to taste, e.g. "17 5 * * *" for daily.
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (show changes only)"
+        type: boolean
+        default: false
+      days_back:
+        description: "Days back to sync (e.g. 3650 to copy ~10 years of history)"
+        type: string
+        default: "7"
+      days_ahead:
+        description: "Days ahead to sync"
+        type: string
+        default: "365"
+
+concurrency:
+  group: tp-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # The shared template itself has no secrets, so it never runs on the schedule.
+    # Copies made with "Use this template" are not templates, so they do.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.is_template
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sync
+        env:
+          TP_AUTH_COOKIE: ${{ secrets.TP_AUTH_COOKIE }}
+          INTERVALS_API_KEY: ${{ secrets.INTERVALS_API_KEY }}
+          INTERVALS_ATHLETE_ID: ${{ secrets.INTERVALS_ATHLETE_ID }}
+          DAYS_BACK: ${{ inputs.days_back || '7' }}
+          DAYS_AHEAD: ${{ inputs.days_ahead || '365' }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: python sync.py
